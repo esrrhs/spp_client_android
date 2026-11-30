@@ -560,6 +560,8 @@ class MockSocks5ServerWithUdp:
         self._lock = threading.Lock()
         self.tcp_connect_count = 0
         self.udp_associate_count = 0
+        self.tcp_targets = []
+        self.udp_targets = []
 
     def start(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -611,6 +613,8 @@ class MockSocks5ServerWithUdp:
                     c.close()
                     return
                 port = struct.unpack('!H', c.recv(2))[0]
+                with self._lock:
+                    self.tcp_targets.append((dest, port))
 
                 dest_ip = '127.0.0.1' if dest in ('10.0.2.2', '127.0.0.1') else dest
                 target_port = self.remap_ports.get(port, port)
@@ -677,6 +681,8 @@ class MockSocks5ServerWithUdp:
                             t_port = struct.unpack('!H', data[idx:idx+2])[0]
                             idx += 2
                             payload = data[idx:]
+                            with self._lock:
+                                self.udp_targets.append((dest_host, t_port))
 
                             target_port = self.remap_ports.get(t_port, t_port)
                             target_host = '127.0.0.1' if dest_host in ('10.0.2.2', '127.0.0.1') else dest_host
@@ -1461,8 +1467,8 @@ def verify_bypass_lan(adb, serial, host_ip, socks5_server):
         pass
 
     with socks5_server._lock:
-        before_tcp = socks5_server.tcp_connect_count
-        before_udp = socks5_server.udp_associate_count
+        before_tcp_idx = len(socks5_server.tcp_targets)
+        before_udp_idx = len(socks5_server.udp_targets)
 
     for target_ip, label in targets:
         print(f"[BYPASS_LAN] 测试直连访问局域网目标 {target_ip} ({label})...")
@@ -1486,21 +1492,25 @@ def verify_bypass_lan(adb, serial, host_ip, socks5_server):
         probe_with_retries(adb, serial, "BYPASS_LAN", f"HTTP/1.1 -> {target_ip}", h1_cmd, "HTTP1_OK")
         print(f"    [PASS] HTTP/1.1 直连 {target_ip}:19004 成功")
 
+    target_ips = {ip for ip, _ in targets}
     with socks5_server._lock:
-        after_tcp = socks5_server.tcp_connect_count
-        after_udp = socks5_server.udp_associate_count
+        new_tcp = socks5_server.tcp_targets[before_tcp_idx:]
+        new_udp = socks5_server.udp_targets[before_udp_idx:]
 
-    if after_tcp != before_tcp:
+    leaked_tcp = [(h, p) for (h, p) in new_tcp if h in target_ips]
+    leaked_udp = [(h, p) for (h, p) in new_udp if h in target_ips]
+
+    if leaked_tcp:
         dump_vpn_log(adb, serial, reason="bypassLan=true 时局域网 TCP 误走上游代理")
         raise RuntimeError(
-            f"[BYPASS_LAN] 局域网 TCP 流量不应经过上游代理！upstream tcp_connect_count: {before_tcp} -> {after_tcp}"
+            f"[BYPASS_LAN] 局域网 TCP 流量不应经过上游代理！leaked={leaked_tcp}, all_new_tcp={new_tcp}"
         )
-    if after_udp != before_udp:
+    if leaked_udp:
         dump_vpn_log(adb, serial, reason="bypassLan=true 时局域网 UDP 误走上游代理")
         raise RuntimeError(
-            f"[BYPASS_LAN] 局域网 UDP 流量不应经过上游代理！upstream udp_associate_count: {before_udp} -> {after_udp}"
+            f"[BYPASS_LAN] 局域网 UDP 流量不应经过上游代理！leaked={leaked_udp}, all_new_udp={new_udp}"
         )
-    print(f"    [PASS] 确认所有局域网流量均已绕过上游代理 (upstream tcp={after_tcp}, udp={after_udp})")
+    print(f"    [PASS] 确认所有局域网流量均已绕过上游代理 (期间公网/探测上游连接 tcp={len(new_tcp)}, udp={len(new_udp)}, 局域网泄漏=0)")
 
 
 def main():
