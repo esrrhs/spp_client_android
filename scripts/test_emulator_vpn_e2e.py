@@ -23,6 +23,7 @@
 
 import argparse
 import http.server
+import ipaddress
 import json
 import os
 import re
@@ -556,6 +557,9 @@ class MockSocks5ServerWithUdp:
         self.remap_ports = remap_ports or {}
         self.sock = None
         self.running = False
+        self._lock = threading.Lock()
+        self.tcp_connect_count = 0
+        self.udp_associate_count = 0
 
     def start(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -594,6 +598,8 @@ class MockSocks5ServerWithUdp:
             # 2. 请求处理
             ver, cmd, _, atyp = struct.unpack('!BBBB', c.recv(4))
             if cmd == 1:  # CONNECT (TCP)
+                with self._lock:
+                    self.tcp_connect_count += 1
                 if atyp == 1:
                     dest = socket.inet_ntoa(c.recv(4))
                 elif atyp == 3:
@@ -632,6 +638,8 @@ class MockSocks5ServerWithUdp:
                 c.close(); target.close()
 
             elif cmd == 3:  # UDP ASSOCIATE
+                with self._lock:
+                    self.udp_associate_count += 1
                 if atyp == 1: c.recv(4)
                 elif atyp == 3: c.recv(struct.unpack('!B', c.recv(1))[0])
                 elif atyp == 4: c.recv(16)
@@ -1443,6 +1451,58 @@ def verify_stress_and_throughput(adb, serial, host_ip, mode_name):
     print(f"    [PASS] 5MB 数据流完整穿透并回显！SHA-256 散列一致: {actual_hash[:16]}... (耗时: {elapsed_t:.2f}s, 吞吐量: {speed_mbps:.2f} MB/s)")
 
 
+def verify_bypass_lan(adb, serial, host_ip, socks5_server):
+    """验证开启「绕过局域网 (bypassLan=true)」后，私网/局域网地址可直连访问且不经过上游代理。"""
+    targets = [("10.0.2.2", "EMU_HOST")]
+    try:
+        if ipaddress.ip_address(host_ip).is_private and host_ip != "10.0.2.2":
+            targets.append((host_ip, "HOST_LAN"))
+    except ValueError:
+        pass
+
+    with socks5_server._lock:
+        before_tcp = socks5_server.tcp_connect_count
+        before_udp = socks5_server.udp_associate_count
+
+    for target_ip, label in targets:
+        print(f"[BYPASS_LAN] 测试直连访问局域网目标 {target_ip} ({label})...")
+
+        tcp_cmd = f"(printf 'BYPASS_LAN_TCP_{label}\\n'; sleep 1) | timeout 4 toybox nc {target_ip} 19001"
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"TCP -> {target_ip}", tcp_cmd, f"BYPASS_LAN_TCP_{label}")
+        print(f"    [PASS] TCP 直连 {target_ip}:19001 成功")
+
+        udp_cmd = (
+            "(for i in 1 2 3; do printf '"
+            f"BYPASS_LAN_UDP_{label}\\n'; sleep 0.4; done; sleep 1) | "
+            f"timeout 5 toybox nc -u {target_ip} 19001"
+        )
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"UDP -> {target_ip}", udp_cmd, f"BYPASS_LAN_UDP_{label}")
+        print(f"    [PASS] UDP 直连 {target_ip}:19001 成功")
+
+        h1_cmd = (
+            f"(printf 'GET / HTTP/1.1\\r\\nHost: {target_ip}:19004\\r\\nConnection: close\\r\\n\\r\\n'; sleep 1) | "
+            f"timeout 4 toybox nc {target_ip} 19004"
+        )
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"HTTP/1.1 -> {target_ip}", h1_cmd, "HTTP1_OK")
+        print(f"    [PASS] HTTP/1.1 直连 {target_ip}:19004 成功")
+
+    with socks5_server._lock:
+        after_tcp = socks5_server.tcp_connect_count
+        after_udp = socks5_server.udp_associate_count
+
+    if after_tcp != before_tcp:
+        dump_vpn_log(adb, serial, reason="bypassLan=true 时局域网 TCP 误走上游代理")
+        raise RuntimeError(
+            f"[BYPASS_LAN] 局域网 TCP 流量不应经过上游代理！upstream tcp_connect_count: {before_tcp} -> {after_tcp}"
+        )
+    if after_udp != before_udp:
+        dump_vpn_log(adb, serial, reason="bypassLan=true 时局域网 UDP 误走上游代理")
+        raise RuntimeError(
+            f"[BYPASS_LAN] 局域网 UDP 流量不应经过上游代理！upstream udp_associate_count: {before_udp} -> {after_udp}"
+        )
+    print(f"    [PASS] 确认所有局域网流量均已绕过上游代理 (upstream tcp={after_tcp}, udp={after_udp})")
+
+
 def main():
     parser = argparse.ArgumentParser(description="E2E Android Emulator VPN Test")
     parser.add_argument("--serial", default=None, help="Android device serial")
@@ -1703,8 +1763,52 @@ def main():
         wait_for_tun(adb, serial, should_exist=False, timeout=8)
         print("==> SPP 模式全协议测试全部通过！\n")
 
+        # ==========================================================
+        # 测试 3: 绕过局域网 (bypassLan=True) 端到端验证
+        # ==========================================================
         print("="*60)
-        print("🎉 全部 Android 模拟器真实端到端集成测试通过 (含切网恢复，TCP/UDP/HTTP1/HTTP2/DNS/WS/gRPC/QUIC 100% PASS)！")
+        print("【测试场景 3】: 绕过局域网 (bypassLan=True) 直连访问测试")
+        print("="*60)
+
+        run_adb(adb, serial, ["shell", "logcat", "-c"], check=False)
+        bypass_lan_profile = {
+            "id": "e2e-bypass-lan",
+            "name": "E2E_BYPASS_LAN",
+            "bypassLan": True,
+            "bypassCn": False,
+            "config": {
+                "serverHost": "10.0.2.2",
+                "serverPort": 19002,
+                "kind": "socks5",
+                "username": "testuser",
+                "password": "testpass",
+                "enableIpv6": False
+            }
+        }
+        profile_json = json.dumps(bypass_lan_profile)
+        print("==> 发送 bypassLan=True CONNECT 意图...")
+        start_vpn_service(adb, serial, "com.esrrhs.spp.client.action.CONNECT", profile_json)
+
+        print("==> 等待 tun0 网卡建立...")
+        if not wait_for_tun(adb, serial, should_exist=True, timeout=20):
+            dump_vpn_log(adb, serial)
+            raise RuntimeError("tun0 网卡未能按时建立！")
+        print("==> tun0 虚拟网卡已就绪")
+        assert_tun_default_routes(adb, serial, expect_ipv6=False)
+
+        verify_bypass_lan(adb, serial, host_lan_ip, socks5_server)
+
+        print("==> 断开 bypassLan VPN...")
+        run_adb(adb, serial, [
+            "shell", "am", "start-foreground-service",
+            "-a", "com.esrrhs.spp.client.action.DISCONNECT",
+            "com.esrrhs.spp.client/.vpn.SppVpnService"
+        ])
+        wait_for_tun(adb, serial, should_exist=False, timeout=8)
+        print("==> 绕过局域网 (bypassLan=True) 测试通过！\n")
+
+        print("="*60)
+        print("🎉 全部 Android 模拟器真实端到端集成测试通过 (含切网恢复/绕过局域网，TCP/UDP/HTTP1/HTTP2/DNS/WS/gRPC/QUIC 100% PASS)！")
         print("="*60)
 
     finally:
