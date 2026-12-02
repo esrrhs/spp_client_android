@@ -513,13 +513,13 @@ def main():
     # 后台持续造流（覆盖浏览器 + Sessions 展示窗口）
     start_shell_traffic(90)
 
-    # 5) Chrome 真实网页流量：Bing → 百度 → 图片搜索，每页确认真正加载
+    # 5) Chrome 真实网页流量：Bing → Wikipedia → 图片搜索，每页确认真正加载
     if has_chrome:
         open_url("https://www.bing.com")
         wait_page("Search the web", "Images", "Bing", timeout=8)
         time.sleep(1.2); swipe_up(); time.sleep(0.8)
-        open_url("https://www.baidu.com")
-        wait_page("百度一下", "百度热搜", timeout=8)
+        open_url("https://www.wikipedia.org")
+        wait_page("Wikipedia", "English", "Free Encyclopedia", timeout=8)
         time.sleep(1.2); swipe_up(); time.sleep(0.8)
         open_url("https://www.bing.com/images/search?q=city+night&form=HDRSC2")
         wait_page("IMAGES", "Images", "Wallpaper", timeout=10)

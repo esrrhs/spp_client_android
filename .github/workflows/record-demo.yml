@@ -42,6 +42,9 @@ jobs:
           yes | "$SM" --licenses >/dev/null || true
           NDK_PKG=$("$SM" --list 2>/dev/null | awk '/^[[:space:]]*ndk;/{print $1}' | sort -V | tail -1)
           "$SM" --install "$NDK_PKG"
+          VER="${NDK_PKG#ndk;}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/$VER" >> "$GITHUB_ENV"
 
       - name: Build native libraries
         env:
