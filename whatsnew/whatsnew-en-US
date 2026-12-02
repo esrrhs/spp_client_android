@@ -1,3 +1,2 @@
-• Fix kernel Gantt bar proportions: calibrated phase width calculation against active transmission duration rather than idle Keep-Alive period
-• High-contrast distinct phase colors per Gantt chart: each bar uses vivid Red/Orange/Green/Blue/Purple tones for instant visual distinction
-• Interactive Gantt Chart Zoom: supports 1x/2x/4x/8x zoom levels with horizontal scrolling and timeline ruler
+• Removed built-in regional rulesets and locales; added user-loaded custom routing rules (.txt) and custom language packs (.json) in Settings
+• Updated Gradle, AGP, lifecycle, and Compose BOM dependencies

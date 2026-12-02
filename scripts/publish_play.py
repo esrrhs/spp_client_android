@@ -23,10 +23,16 @@ def main():
         print(f"Error: AAB file not found: {AAB_PATH}", file=sys.stderr)
         sys.exit(1)
 
-    with open(WHATSNEW_ZH, 'r', encoding='utf-8') as f:
-        notes_zh = f.read().strip()
+    release_notes = []
+    if os.path.exists(WHATSNEW_ZH):
+        with open(WHATSNEW_ZH, 'r', encoding='utf-8') as f:
+            notes_zh = f.read().strip()
+            if notes_zh:
+                release_notes.append({'language': 'zh-CN', 'text': notes_zh})
     with open(WHATSNEW_EN, 'r', encoding='utf-8') as f:
         notes_en = f.read().strip()
+        if notes_en:
+            release_notes.append({'language': 'en-US', 'text': notes_en})
 
     print(f"==> Authenticating with service account: {KEY_FILE}")
     credentials = service_account.Credentials.from_service_account_file(KEY_FILE, scopes=SCOPES)
@@ -57,10 +63,7 @@ def main():
                 'name': version_name,
                 'versionCodes': [str(version_code)],
                 'status': 'completed',
-                'releaseNotes': [
-                    {'language': 'zh-CN', 'text': notes_zh},
-                    {'language': 'en-US', 'text': notes_en},
-                ]
+                'releaseNotes': release_notes
             }]
         }
 

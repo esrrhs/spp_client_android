@@ -1,5 +1,12 @@
 # spp-client-android
 
+[![Unit Tests](https://github.com/esrrhs/spp_client_android/actions/workflows/unit-test.yml/badge.svg)](https://github.com/esrrhs/spp_client_android/actions/workflows/unit-test.yml)
+[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![API](https://img.shields.io/badge/API-26%2B-brightgreen)](https://apilevels.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![License](https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-blue)](#license)
+[![GitHub Stars](https://img.shields.io/github/stars/esrrhs/spp_client_android?style=flat)](https://github.com/esrrhs/spp_client_android)
+
 An Android VPN protocol client based on [SPP](https://github.com/esrrhs/spp).
 
 <a href="https://play.google.com/store/apps/details?id=com.esrrhs.spp.client"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png" height="80"></a>
