@@ -1656,7 +1656,7 @@ def main():
             "id": "e2e-socks5",
             "name": "E2E_SOCKS5",
             "bypassLan": False,
-            "bypassCn": False,
+            "bypassCustomCidrs": False,
             "config": {
                 "serverHost": "10.0.2.2",
                 "serverPort": 19002,
@@ -1712,7 +1712,7 @@ def main():
             "id": "e2e-spp",
             "name": "E2E_SPP",
             "bypassLan": False,
-            "bypassCn": False,
+            "bypassCustomCidrs": False,
             "config": {
                 "serverHost": "10.0.2.2",
                 "serverPort": 19003,
@@ -1785,7 +1785,7 @@ def main():
             "id": "e2e-bypass-lan",
             "name": "E2E_BYPASS_LAN",
             "bypassLan": True,
-            "bypassCn": False,
+            "bypassCustomCidrs": False,
             "config": {
                 "serverHost": "10.0.2.2",
                 "serverPort": 19002,

@@ -372,7 +372,7 @@ def make_deeplink():
         "id": "demo-spp", "name": "SPP Demo",
         "config": {"serverHost": "10.0.2.2", "serverPort": 19003, "proto": "tcp",
                    "key": "testkey", "enableIpv6": False, "kind": "spp"},
-        "perAppMode": "ALL", "bypassLan": False, "bypassCn": False, "pingMs": -1,
+        "perAppMode": "ALL", "bypassLan": False, "bypassCustomCidrs": False, "pingMs": -1,
     }
     return "spp://" + base64.b64encode(json.dumps(p, separators=(",", ":")).encode()).decode()
 

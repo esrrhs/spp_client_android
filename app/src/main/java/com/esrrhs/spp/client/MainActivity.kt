@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -36,7 +37,7 @@ import com.esrrhs.spp.client.ui.ProfileEditorScreen
 import com.esrrhs.spp.client.ui.SettingsScreen
 import com.esrrhs.spp.client.ui.StatsScreen
 import com.esrrhs.spp.client.ui.theme.SppClientTheme
-import com.esrrhs.spp.client.util.AppLanguage
+import com.esrrhs.spp.client.util.LanguagePack
 import com.esrrhs.spp.client.util.ProfileShare
 import com.esrrhs.spp.client.util.ProfilesFile
 import com.esrrhs.spp.client.util.ValidationMessages
@@ -131,8 +132,11 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppLanguage.wrapIfNeeded(newBase))
+        super.attachBaseContext(LanguagePack.wrapContext(newBase))
     }
+
+    override fun getResources(): Resources =
+        LanguagePack.wrapResources(this, super.getResources())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

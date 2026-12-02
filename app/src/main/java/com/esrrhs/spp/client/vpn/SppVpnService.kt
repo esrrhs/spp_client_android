@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Resources
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -27,9 +28,9 @@ import com.esrrhs.spp.client.spp.SppProcess
 import com.esrrhs.spp.client.spp.ValidationError
 import com.esrrhs.spp.client.tun.HevConfig
 import com.esrrhs.spp.client.tun.HevTunnel
-import com.esrrhs.spp.client.util.AppLanguage
-import com.esrrhs.spp.client.util.CnRouteList
+import com.esrrhs.spp.client.util.CustomRouteStore
 import com.esrrhs.spp.client.util.Formatters
+import com.esrrhs.spp.client.util.LanguagePack
 import com.esrrhs.spp.client.util.SocksProbe
 import com.esrrhs.spp.client.util.TrafficMeter
 import kotlinx.serialization.json.Json
@@ -94,8 +95,11 @@ class SppVpnService : VpnService() {
     private var currentProfileName: String? = null
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLanguage.wrapIfNeeded(base))
+        super.attachBaseContext(LanguagePack.wrapContext(base))
     }
+
+    override fun getResources(): Resources =
+        LanguagePack.wrapResources(this, super.getResources())
 
     override fun onCreate() {
         super.onCreate()
@@ -289,19 +293,12 @@ class SppVpnService : VpnService() {
         // 1b. 用户态分流器：TUN 全量抓包后，由它决定每一条连接本地直连还是转发上游。
         //     以下任一条件成立就必须经过分流器：
         //       - SOCKS5 上游（需要在此完成用户名密码认证）；
-        //       - 启用域名直连规则（内置大陆域名表 + 用户自定义）；
+        //       - 启用域名直连规则（用户导入域名表 + 文本框自定义）；
         //       - bypass LAN（私有/CGNAT 段直连）；
-        //       - bypass CN（精确 chnroute，零块扩展）。
+        //       - bypassCustomCidrs（用户导入的自定义 CIDR 列表）。
         //     纯全局代理的 SPP 模式保留 hev → spp 直连路径，减少一跳转发开销。
-        val useRuleServer = config.isSocks5 ||
-            cachedSettings.domainDirectEnabled ||
-            profile.bypassLan ||
-            profile.bypassCn
         val directRules: Set<String> = if (cachedSettings.domainDirectEnabled) {
-            val preset = com.esrrhs.spp.client.util.DnsRegionPreset.fromCode(cachedSettings.dnsRegionPreset)
-            LinkedHashSet<String>(
-                preset.resolveDirectDomains(this),
-            ).apply {
+            LinkedHashSet<String>(CustomRouteStore.loadDomains(this)).apply {
                 addAll(
                     com.esrrhs.spp.client.util.DomainRuleMatcher
                         .parse(cachedSettings.domainDirectRulesText),
@@ -310,8 +307,17 @@ class SppVpnService : VpnService() {
         } else {
             emptySet()
         }
-        val directCidrsV4 = if (profile.bypassCn) CnRouteList.loadV4(this) else emptyList()
-        val directCidrsV6 = if (profile.bypassCn) CnRouteList.loadV6(this) else emptyList()
+        val customCidrs = if (profile.bypassCustomCidrs) {
+            CustomRouteStore.loadCidrs(this)
+        } else {
+            CustomRouteStore.ParsedCidrs()
+        }
+        val directCidrsV4 = customCidrs.ipv4
+        val directCidrsV6 = customCidrs.ipv6
+        val useRuleServer = config.isSocks5 ||
+            (cachedSettings.domainDirectEnabled && directRules.isNotEmpty()) ||
+            profile.bypassLan ||
+            (profile.bypassCustomCidrs && (directCidrsV4.isNotEmpty() || directCidrsV6.isNotEmpty()))
 
         // 与分流器同输入的判定器：连接采集器据此标记「直连」，保证展示即真实路径。
         // 纯全局 SPP 模式下所有输入为空，等价于 DirectClassifier.EMPTY。
@@ -323,11 +329,11 @@ class SppVpnService : VpnService() {
         )
 
         val hevSocksPort = if (useRuleServer) {
-            if (cachedSettings.domainDirectEnabled) {
+            if (cachedSettings.domainDirectEnabled && directRules.isNotEmpty()) {
                 Log.i(TAG, "domain direct rules: ${directRules.size} domains")
             }
-            if (profile.bypassCn) {
-                Log.i(TAG, "cn split: ${directCidrsV4.size} v4 + ${directCidrsV6.size} v6 exact CIDRs")
+            if (profile.bypassCustomCidrs && !customCidrs.isEmpty) {
+                Log.i(TAG, "custom CIDR split: ${directCidrsV4.size} v4 + ${directCidrsV6.size} v6 exact CIDRs")
             }
             val upstream = if (config.isSocks5) {
                 com.esrrhs.spp.client.proxy.SocksUpstream(

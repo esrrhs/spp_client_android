@@ -5,8 +5,8 @@ package com.esrrhs.spp.client.util
  *  - proxy/RuleSocksServer：据此决定每条 TCP/UDP 会话本地直发还是转发上游；
  *  - util/ActiveConnections：据此在「当前连接/历史」里标记直连。
  *
- * @param directDomains 命中即直连的域名集合（内置大陆域名表 + 用户自定义）
- * @param directIpv4Cidrs 命中即直连的 IPv4 CIDR（精确 chnroute，无块扩展）
+ * @param directDomains 命中即直连的域名集合（用户导入或自定义）
+ * @param directIpv4Cidrs 命中即直连的 IPv4 CIDR（精确区间匹配，无块扩展）
  * @param directIpv6Cidrs 命中即直连的 IPv6 CIDR
  * @param bypassPrivate 额外直连私有/保留段（RFC1918、CGNAT、ULA 等）
  */
@@ -42,7 +42,7 @@ class DirectClassifier(
     /**
      * hev 会话的直连判定：有 mapped-DNS 反查域名时按域名（mapdns 场景域名才是
      * 真实目标）；无域名（App 自带 DoH/硬编码 IP）时按真实目标 IP。
-     * TCP/UDP 判定一致——UDP 域名/CN 目标同样本地直发。
+     * TCP/UDP 判定一致——命中直连规则的域名与 IP 目标同样本地直发。
      */
     fun isDirectSession(domain: String?, remoteIp: String?): Boolean =
         if (!domain.isNullOrBlank()) isDirectDomain(domain) else isDirectIp(remoteIp)

@@ -153,7 +153,7 @@ object SocksProbe {
                 it.startHandshake()
                 val sslOut = it.getOutputStream()
                 val sslIn = DataInputStream(it.getInputStream())
-                // 不要发送 Connection: close：部分代理链路（机场节点/中继）会对
+                // 不要发送 Connection: close：部分上游代理/中继会对
                 // 携带该头的请求直接 RST，表现为 TLS 握手成功但 HTTP 响应 EOF。
                 // 读完状态行后本端自行关闭连接即可。
                 sslOut.write(

@@ -57,15 +57,14 @@ class IpRouteMatcherTest {
     }
 
     @Test
-    fun v4_realWorldForeignSamples_neverMatchCnPadding() {
-        // 复现旧 /12 聚合回归：这些非 CN 地址曾因块扩展被强制直连。
-        // 用户态精确匹配只用真实 CIDR，这里用 CN 的 1.1.0.0/24 + 157.240 无关段验证。
+    fun v4_exactBoundarySamples_neverMatchAdjacentBlocks() {
+        // 用户态精确 CIDR 匹配验证，紧邻块不被误判直连
         val m = IpRouteMatcher(
-            listOf("1.1.0.0/24", "220.181.0.0/16", "114.114.114.0/24"),
+            listOf("1.1.0.0/24", "198.51.100.0/24", "203.0.113.0/24"),
         )
-        listOf("1.1.1.1", "8.8.8.8", "9.9.9.9", "208.67.222.222", "157.240.1.1")
+        listOf("1.1.1.1", "8.8.8.8", "9.9.9.9", "192.0.2.1", "198.51.101.1")
             .forEach { assertFalse("$it must be proxied", m.contains(it)) }
-        listOf("1.1.0.55", "220.181.38.148", "114.114.114.114")
+        listOf("1.1.0.55", "198.51.100.10", "203.0.113.42")
             .forEach { assertTrue("$it must be direct", m.contains(it)) }
     }
 
@@ -132,7 +131,7 @@ class IpRouteMatcherTest {
 
     @Test
     fun largeRouteSet_lookupStaysCorrectAndFast() {
-        // 模拟 chnroute 规模：1 万个互不相邻的 /24（每隔 4096 地址一个），不触发合并
+        // 模拟大规模 CIDR 列表：1 万个互不相邻的 /24（每隔 4096 地址一个），不触发合并
         val cidrs = (0 until 10_000).map { i ->
             val base = i * 4096L
             "%d.%d.%d.0/24".format(base ushr 24, (base ushr 16) and 255, (base ushr 8) and 255)

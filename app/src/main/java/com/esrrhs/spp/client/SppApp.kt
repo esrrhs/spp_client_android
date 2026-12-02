@@ -2,35 +2,24 @@ package com.esrrhs.spp.client
 
 import android.app.Application
 import android.content.Context
-import com.esrrhs.spp.client.data.SettingsRepository
-import com.esrrhs.spp.client.util.AppLanguage
+import android.content.res.Resources
 import com.esrrhs.spp.client.util.DirectProxySelector
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.esrrhs.spp.client.util.LanguagePack
 
 /**
- * 进程入口。
+ * Application entry point.
  */
 class SppApp : Application() {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLanguage.wrapIfNeeded(base))
+        super.attachBaseContext(LanguagePack.wrapContext(base))
     }
+
+    override fun getResources(): Resources =
+        LanguagePack.wrapResources(this, super.getResources())
 
     override fun onCreate() {
         super.onCreate()
         DirectProxySelector.install()
-
-        // 启动时初始化语言配置
-        appScope.launch {
-            val settings = SettingsRepository(this@SppApp).current()
-            if (settings.appLanguage.isNotEmpty()) {
-                AppLanguage.applyLanguage(this@SppApp, settings.appLanguage)
-            }
-        }
     }
 }

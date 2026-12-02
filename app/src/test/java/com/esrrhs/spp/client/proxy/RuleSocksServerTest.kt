@@ -129,8 +129,8 @@ class RuleSocksServerTest {
     private val domain = Socks5Codec.ATYP_DOMAIN.toInt()
 
     @Test
-    fun classify_cnCidrs_onlyExactAllocationsGoDirect() {
-        // 模拟 chnroute 中的 1.1.0.0/24（CN）与 220.181.0.0/16
+    fun classify_customCidrs_onlyExactAllocationsGoDirect() {
+        // 精确 CIDR 匹配：1.1.0.0/24 与 220.181.0.0/16 直连，相邻块走代理
         val server = RuleSocksServer(
             upstream = SocksUpstream("127.0.0.1", 1080),
             directDomains = emptySet(),
@@ -139,14 +139,14 @@ class RuleSocksServerTest {
         assertTrue(server.shouldDirect("1.1.0.1", ipv4))
         assertTrue(server.shouldDirect("1.1.0.255", ipv4))
         assertTrue(server.shouldDirect("220.181.38.148", ipv4))
-        // 旧 /21、/12 聚合回归点：紧邻 CN 分配的非 CN 地址必须代理
+        // 紧邻规则段之外的地址必须代理
         assertFalse(server.shouldDirect("1.1.1.1", ipv4))
         assertFalse(server.shouldDirect("8.8.8.8", ipv4))
         assertFalse(server.shouldDirect("157.240.1.1", ipv4))
         // 未配置 v6 规则时，所有 v6 代理
         assertFalse(server.shouldDirect("2400:3200::1", ipv6))
         // 域名规则为空时，域名一律代理
-        assertFalse(server.shouldDirect("baidu.com", domain))
+        assertFalse(server.shouldDirect("example.com", domain))
     }
 
     @Test
@@ -187,11 +187,11 @@ class RuleSocksServerTest {
     fun classify_domainRules_matchDomainAndSubdomains() {
         val server = RuleSocksServer(
             upstream = SocksUpstream("127.0.0.1", 1080),
-            directDomains = setOf("baidu.com", "taobao.com"),
+            directDomains = setOf("example.org", "service.local"),
         )
-        assertTrue(server.shouldDirect("baidu.com", domain))
-        assertTrue(server.shouldDirect("www.baidu.com", domain))
-        assertFalse(server.shouldDirect("notbaidu.com", domain))
+        assertTrue(server.shouldDirect("example.org", domain))
+        assertTrue(server.shouldDirect("www.example.org", domain))
+        assertFalse(server.shouldDirect("notexample.org", domain))
         assertFalse(server.shouldDirect("example.com", domain))
         // 域名规则不影响 IP 字面量
         assertFalse(server.shouldDirect("1.2.3.4", ipv4))
