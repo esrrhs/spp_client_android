@@ -86,11 +86,19 @@ object LanguagePack {
         return ParsedLanguagePack(name = packName, strings = map)
     }
 
+    private fun packFile(context: Context): File? {
+        // In Application.attachBaseContext(base), base.applicationContext is null because
+        // the Application instance has not been attached yet; fall back to context directly.
+        val dir = runCatching { (context.applicationContext ?: context).filesDir }.getOrNull()
+            ?: return null
+        return File(dir, FILE_NAME)
+    }
+
     fun load(context: Context): ParsedLanguagePack? {
         if (loadAttempted) return loadedPack
         synchronized(this) {
             if (loadAttempted) return loadedPack
-            val file = File(context.applicationContext.filesDir, FILE_NAME)
+            val file = packFile(context) ?: return null
             val parsed = if (!file.exists()) {
                 null
             } else {
@@ -107,7 +115,9 @@ object LanguagePack {
     fun import(context: Context, rawJson: String, fallbackName: String = "Custom"): ParsedLanguagePack {
         val parsed = parseJson(rawJson, fallbackName)
         synchronized(this) {
-            val file = File(context.applicationContext.filesDir, FILE_NAME)
+            val dir = (context.applicationContext ?: context).filesDir
+            dir.mkdirs()
+            val file = File(dir, FILE_NAME)
             file.writeText(json.encodeToString(parsed))
             loadedPack = parsed
             loadAttempted = true
@@ -118,7 +128,7 @@ object LanguagePack {
 
     fun clear(context: Context) {
         synchronized(this) {
-            File(context.applicationContext.filesDir, FILE_NAME).delete()
+            packFile(context)?.delete()
             loadedPack = null
             loadAttempted = true
             versionCounter.incrementAndGet()
