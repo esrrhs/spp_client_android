@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import glob
 import os
 import sys
 from google.oauth2 import service_account
@@ -75,6 +76,26 @@ def main():
             body=release_body
         ).execute()
         print(f"==> Track updated: {track_resp.get('track')}")
+
+        screenshots = sorted(glob.glob(os.path.join(ROOT_DIR, 'play-store', 'phone-*.png')))
+        if screenshots and os.environ.get('UPLOAD_SCREENSHOTS', '1') != '0':
+            print(f"==> Replacing en-US phoneScreenshots ({len(screenshots)} files)...")
+            service.edits().images().deleteall(
+                packageName=PACKAGE_NAME,
+                editId=edit_id,
+                language='en-US',
+                imageType='phoneScreenshots'
+            ).execute()
+            for img_path in screenshots:
+                print(f"    Uploading {os.path.basename(img_path)}...")
+                img_media = MediaFileUpload(img_path, mimetype='image/png', resumable=False)
+                service.edits().images().upload(
+                    packageName=PACKAGE_NAME,
+                    editId=edit_id,
+                    language='en-US',
+                    imageType='phoneScreenshots',
+                    media_body=img_media
+                ).execute()
 
         print("==> Committing edit to Google Play (sent for review automatically)...")
         commit_resp = service.edits().commit(
